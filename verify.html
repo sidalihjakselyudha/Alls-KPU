@@ -168,14 +168,32 @@
   </div>
 
   <script>
-    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxGlG6wRozJJLb4sphQDOya8ej7AZVsDOTZrQtO4xuU8TmAPZpGXZ-p3YjqvIv1sYzy/exec";
-
     function esc(str) {
       return String(str || "-")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    async function ambilUrlGasDariIndex() {
+      const respIndex = await fetch("./index.html?t=" + Date.now(), { cache: "no-store" });
+      if (!respIndex.ok) throw new Error("Gagal membaca index.html (HTTP " + respIndex.status + ")");
+
+      const htmlText = await respIndex.text();
+      const doc = new DOMParser().parseFromString(htmlText, "text/html");
+      const iframeEl = doc.querySelector('iframe[src*="script.google.com/macros/s/"]');
+
+      let rawUrl = iframeEl ? (iframeEl.getAttribute("src") || "").trim() : "";
+
+      if (!rawUrl) {
+        const match = htmlText.match(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/);
+        if (match) rawUrl = match[0];
+      }
+
+      if (!rawUrl) throw new Error("URL Google Apps Script tidak ditemukan di index.html");
+
+      return rawUrl.split("?")[0].trim();
     }
 
     async function jalankanVerifikasi() {
@@ -195,9 +213,9 @@
       }
 
       try {
-        const endpoint = GAS_API_URL + "?mode=json&verify=" + encodeURIComponent(id) + "&sig=" + encodeURIComponent(sig);
+        const gasApiUrl = await ambilUrlGasDariIndex();
 
-        // credentials: "omit" adalah kunci anti-bug multi-akun Google (bebas Incognito)
+        const endpoint = gasApiUrl + "?mode=json&verify=" + encodeURIComponent(id) + "&sig=" + encodeURIComponent(sig);
         const resp = await fetch(endpoint, {
           method: "GET",
           credentials: "omit",
